@@ -196,6 +196,22 @@ def test_edition_redirect_is_learned_once() -> None:
     assert google.ceids == ["MX:es-419"]
 
 
+def test_topic_headlines_follow_google_to_the_topic_feed() -> None:
+    google = Google(
+        feeds={"/rss/topics/CAAq": rss(Item("Health story", OLDER))},
+        moved={"/rss/headlines/section/topic/HEALTH": "/rss/topics/CAAq"},
+        editions={"de-DE": ("de", "DE:de")},
+    )
+    [article] = client(google).headlines(gnewt.Topic.HEALTH, language="de", country="DE")
+
+    async def run() -> list[gnewt.Article]:
+        async with AsyncClient(interval=0, transport=google.transport()) as news:
+            return await news.headlines(gnewt.Topic.HEALTH, language="de", country="DE")
+
+    assert article.title == "Health story"
+    assert asyncio.run(run()) == [article]
+
+
 def test_redirect_elsewhere_is_not_followed() -> None:
     google = Google()
     news = client(google)

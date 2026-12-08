@@ -55,6 +55,8 @@ class Google:
     """ceid of each lookup call received"""
     throttle: int = 0
     """Requests to answer with 429 before behaving"""
+    moved: dict[str, str] = field(default_factory=dict)
+    """New path by old path, answered with a 302 keeping the query"""
     down: set[str] = field(default_factory=set)
     """Full q parameters answered with 503 every time"""
     hits: Counter[str] = field(default_factory=Counter)
@@ -73,6 +75,11 @@ class Google:
             canonical, ceid = self.editions[hl]
             moved = request.url.copy_merge_params({"hl": canonical, "ceid": ceid})
             return httpx.Response(302, headers={"Location": str(moved)})
+        if path in self.moved:
+            moved = request.url.copy_with(path=self.moved[path])
+            return httpx.Response(302, headers={"Location": str(moved)})
+        if path.startswith("/rss/topics/") or path == "/rss":
+            return httpx.Response(200, content=self.feeds.get(path, rss()))
         if path == "/rss/search":
             if request.url.params["q"] in self.down:
                 return httpx.Response(503)

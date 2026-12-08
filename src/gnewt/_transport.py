@@ -24,6 +24,8 @@ H = TypeVar("H", httpx.Client, httpx.AsyncClient)
 _RETRY = frozenset({429, 500, 502, 503, 504})
 _EDITION = ("hl", "gl", "ceid")
 _LONGEST_WAIT = 60.0
+HOPS = 3
+"""Redirects followed per request, an edition then a moved feed takes two"""
 
 
 class Route(Generic[H]):
@@ -72,10 +74,17 @@ class Editions:
         return httpx.Request(request.method, url, headers=request.headers, content=request.content)
 
     def follow(self, response: httpx.Response) -> httpx.Request | None:
-        """The same request in Google's spelling, when a redirect only changed that"""
+        """Where a redirect within Google News leads, learning the edition on the way
+
+        A redirect that only changes the query is an edition, kept for later
+        requests. One to a new path is a moved feed, like a topic going to its
+        topics/ id. Anything off news.google.com, like a captcha, isn't followed.
+        """
         target = response.next_request if response.is_redirect else None
-        if target is None or target.url.copy_with(query=None) != response.url.copy_with(query=None):
+        if target is None or target.url.host != response.url.host:
             return None
+        if target.url.copy_with(query=None) != response.url.copy_with(query=None):
+            return target
         self._known[_edition(response.url)] = {key: target.url.params[key] for key in _EDITION}
         return self.apply(response.request)
 

@@ -19,7 +19,7 @@ from . import _flows
 from ._flows import Cache, Flow
 from ._models import Article, Decoded
 from ._query import DateLike, Edition, Topic
-from ._transport import HEADERS, Editions, Proxies, Route, pick, routes, should_retry
+from ._transport import HEADERS, HOPS, Editions, Proxies, Route, pick, routes, should_retry
 
 T = TypeVar("T")
 
@@ -143,8 +143,12 @@ class Client:
 
     def _send(self, request: httpx.Request) -> httpx.Response | None:
         response = self._attempt(self._editions.apply(request))
-        moved = response and self._editions.follow(response)
-        return self._attempt(moved) if moved else response
+        for _ in range(HOPS):
+            moved = response and self._editions.follow(response)
+            if not moved:
+                break
+            response = self._attempt(moved)
+        return response
 
     def _attempt(self, request: httpx.Request) -> httpx.Response | None:
         response = None
@@ -262,8 +266,12 @@ class AsyncClient:
 
     async def _send(self, request: httpx.Request) -> httpx.Response | None:
         response = await self._attempt(self._editions.apply(request))
-        moved = response and self._editions.follow(response)
-        return await self._attempt(moved) if moved else response
+        for _ in range(HOPS):
+            moved = response and self._editions.follow(response)
+            if not moved:
+                break
+            response = await self._attempt(moved)
+        return response
 
     async def _attempt(self, request: httpx.Request) -> httpx.Response | None:
         response = None
