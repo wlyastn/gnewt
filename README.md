@@ -1,6 +1,6 @@
 # gnewt
 
-Google News search with real article URLs. No browser, no proxy, no API key.
+Google News search with real article URLs. No browser or API key needed, proxies optional.
 
 ```
 pip install gnewt
@@ -13,7 +13,8 @@ for article in gnewt.search("bronchiectasis", when="7d"):
     print(article.published, article.publisher, article.url)
 ```
 
-Every result says how its URL was found, so nothing falls back silently.
+Each article records how gnewt got its URL. `resolved` is False when it fell back to the
+Google link.
 
 ```python
 article.url  # https://www.reuters.com/...
@@ -41,8 +42,8 @@ gnewt.decode_all(links)  # shares lookups across the batch
 ## Past 100 results
 
 Google caps a search at 100 articles, and for spans longer than a day it returns a sample
-that thins out as the span widens. A month of one topic came back as 54 articles in a
-single search and 255 when searched week by week.
+that thins out as the span widens. Searching one topic over a month gave 54 articles in a
+single search and 255 week by week.
 
 `exhaustive=True` searches each day separately and merges the results. One request per day.
 
@@ -50,13 +51,13 @@ single search and 255 when searched week by week.
 gnewt.search("copd", after="2026-01-01", before="2026-07-01", exhaustive=True)
 ```
 
-Google reads `after` and `before` as Pacific days, `before` exclusive. A single day that
-still hits 100 gets logged as a warning.
+Google reads `after` and `before` as Pacific days, `before` exclusive. If a single day
+still hits 100, that day is capped too and gnewt logs a warning.
 
 ## Client
 
-Module functions spin up a client per call. Hold one for anything longer, it keeps the
-connection, pacing and decode cache.
+Module functions open a new client per call. For more than one call, hold a client: it
+keeps the connection, pacing and decode cache between them.
 
 ```python
 with gnewt.Client(interval=1.0, retries=3) as news:
@@ -71,8 +72,8 @@ async with gnewt.AsyncClient() as news:
     articles = await news.search("copd", when="1d")
 ```
 
-Decoded URLs are cached by token, and tokens never change. Pass any mutable mapping to
-keep them between runs:
+The client caches decoded URLs by token, and a token's URL doesn't change. Pass any
+mutable mapping to keep the cache between runs:
 
 ```python
 import shelve
@@ -83,20 +84,21 @@ with shelve.open("gnewt.cache") as cache, gnewt.Client(cache=cache) as news:
 
 ## Proxies
 
-Not required. Useful for big backfills, or when your IP is already burned.
+You don't need one. They help with big backfills, or when Google is already throttling
+your IP.
 
 ```python
 gnewt.Client(proxy="http://user:pass@host:port")
 gnewt.Client(proxy=[None, "http://proxy-a", "http://proxy-b"])
 ```
 
-A list is routes in order of preference, `None` meaning direct. Each route is paced on
-its own. When Google throttles one, it rests and the next takes over, and it comes back
-once the rest is up, so direct carries the load until it can't and paid proxies only pick
-up the overflow.
+A list gives routes in order of preference, with `None` for a direct connection. gnewt
+paces each route on its own. When Google throttles a route, gnewt rests it and sends
+requests to the next one, then goes back once the rest is over. With `[None, proxy]`, the
+proxy only gets requests while direct is resting.
 
-Residential proxies like Bright Data's work as is, EU exits included. A proxy that
-re-signs HTTPS needs its CA passed in: `verify=ssl_context`.
+If your proxy re-signs HTTPS, like a corporate TLS inspector or mitmproxy, pass its CA in:
+`verify=ssl_context`.
 
 From the CLI: `--proxy direct --proxy http://...`.
 
@@ -117,22 +119,23 @@ Feed links look like `news.google.com/rss/articles/<token>`. The token is base64
 
 Tokens from before mid 2024 hold the article URL itself, so they decode offline.
 
-Newer tokens hold an opaque ID. Each one needs a GET of its article page for a signature,
-then the URLs come back from Google's internal `batchexecute` endpoint, 20 tokens per POST.
-So a fresh search of N articles costs 1 + N + N/20 requests. At the default pace of one
-request a second, 35 articles decode in about 37 seconds.
+Newer tokens hold an opaque ID. gnewt GETs each token's article page for a signature, then
+POSTs the signatures to Google's internal `batchexecute` endpoint, 20 tokens at a time,
+and gets the URLs back. A fresh search of N articles costs 1 + N + N/20 requests. At the
+default pace of one request a second, 35 articles decode in about 37 seconds.
 
-Signatures are tied to their token, so the per-article GET can't be shared. The cache is
-what makes repeat runs cheap.
+Each signature only works for its own token, so gnewt can't share the GET between
+articles. With a cache, gnewt skips tokens it has already decoded.
 
 ## Caveats
 
-`batchexecute` is undocumented and can change without notice. When it does, results come
-back `failed` rather than wrong. Upgrading gnewt should fix it, open an issue if it doesn't.
+Google doesn't document `batchexecute` and can change it any time. If it does, results
+come back `failed` rather than wrong. Upgrading gnewt should fix it, open an issue if it
+doesn't.
 
-Google rate limits by IP. The default interval of 1s has held up fine. Push it lower and
-you'll start seeing 429s, which get retried with backoff and raise `RateLimited` if they
-don't clear.
+Google rate limits by IP. At the default 1s interval, a ten-day exhaustive search (141
+articles, 158s) never got throttled. Go lower and you risk 429s. gnewt retries those with
+backoff and raises `RateLimited` if they don't clear.
 
 ## Development
 
@@ -142,6 +145,6 @@ uv run pytest
 uv run ruff check . && uv run mypy
 ```
 
-Tests run against a fake Google that speaks the real wire formats, no network.
+Tests use a fake Google that serves the real wire formats, with no network.
 
 MIT
