@@ -1,10 +1,11 @@
 import asyncio
+from datetime import date
 
 import httpx
 import pytest
 
 import gnewt
-from gnewt import AsyncClient, Client, Method, RateLimited
+from gnewt import AsyncClient, Client, GnewtError, Incomplete, Method, RateLimited
 from gnewt._transport import Route, routes
 
 from .google import OLDER, Google, Item, link, opaque, rss
@@ -87,6 +88,56 @@ def test_exhaustive_searches_each_day() -> None:
 
     assert {a.title for a in articles} == {"One", "Two"}
     assert google.hits["search"] == 3
+
+
+def test_failed_days_keep_what_the_other_days_found() -> None:
+    google = Google(
+        feeds={
+            "x after:2026-11-01 before:2026-11-02": rss(Item("One", opaque("a"))),
+            "x after:2026-11-03 before:2026-11-04": rss(Item("Three", OLDER)),
+        },
+        urls={opaque("a"): "https://example.com/a"},
+        down={"x after:2026-11-02 before:2026-11-03"},
+    )
+    with pytest.raises(Incomplete) as caught:
+        client(google).search("x", after="2026-11-01", before="2026-11-04", exhaustive=True)
+
+    error = caught.value
+    assert error.missing == [date(2026, 11, 2)]
+    assert {(a.title, a.method) for a in error.articles} == {
+        ("One", Method.LOOKUP),
+        ("Three", Method.BASE64),
+    }
+    assert isinstance(error.__cause__, GnewtError)
+    assert "2026-11-02" in str(error)
+
+
+def test_every_day_failing_is_still_incomplete() -> None:
+    google = Google(throttle=100)
+    with pytest.raises(Incomplete) as caught:
+        Client(interval=0, retries=1, transport=google.transport()).search(
+            "x", after="2026-11-01", before="2026-11-03", exhaustive=True
+        )
+
+    assert caught.value.articles == []
+    assert caught.value.missing == [date(2026, 11, 1), date(2026, 11, 2)]
+    assert isinstance(caught.value.__cause__, RateLimited)
+
+
+def test_async_client_keeps_partial_results() -> None:
+    google = Google(
+        feeds={"x after:2026-11-01 before:2026-11-02": rss(Item("One", OLDER))},
+        down={"x after:2026-11-02 before:2026-11-03"},
+    )
+
+    async def run() -> None:
+        async with AsyncClient(interval=0, transport=google.transport()) as news:
+            await news.search("x", after="2026-11-01", before="2026-11-03", exhaustive=True)
+
+    with pytest.raises(Incomplete) as caught:
+        asyncio.run(run())
+    assert [a.title for a in caught.value.articles] == ["One"]
+    assert caught.value.missing == [date(2026, 11, 2)]
 
 
 def test_throttling_is_retried() -> None:

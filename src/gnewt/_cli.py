@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any
 
 from ._client import Client
-from ._errors import GnewtError
+from ._errors import GnewtError, Incomplete
 from ._models import Article, Decoded
 from ._query import Topic
 
@@ -27,6 +27,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         with Client(interval=args.interval, proxy=args.proxy) as client:
             results = _run(client, args)
+    except Incomplete as error:
+        # what the other days found still goes out, the exit code says it's partial
+        _write([_row(article) for article in error.articles], args.format)
+        print(f"gnewt: {error}", file=sys.stderr)
+        return 1
     except (GnewtError, ValueError) as error:
         print(f"gnewt: {error}", file=sys.stderr)
         return 1

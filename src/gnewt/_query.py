@@ -76,13 +76,15 @@ class Window:
         ]
         return " ".join(part for part in parts if part)
 
-    def days(self) -> list[Window]:
-        """One window per day, or just this one when open ended"""
+    @classmethod
+    def day(cls, start: date) -> Window:
+        return cls(after=start, before=start + timedelta(days=1))
+
+    def dates(self) -> list[date]:
+        """Each day of a bounded window"""
         if self.after is None or self.before is None:
-            return [self]
-        one = timedelta(days=1)
-        starts = (self.after + one * offset for offset in range((self.before - self.after).days))
-        return [Window(after=start, before=start + one) for start in starts]
+            raise ValueError("only a window with after and before splits into days")
+        return [self.after + timedelta(days=n) for n in range((self.before - self.after).days)]
 
     def __str__(self) -> str:
         return self.operators or "all time"

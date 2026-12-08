@@ -82,7 +82,8 @@ class Client:
 
         A search returns at most 100 articles, and spans over a day return a
         sample. exhaustive searches each day separately, one request per day.
-        before then defaults to tomorrow.
+        before then defaults to tomorrow. Days that fail every retry raise
+        Incomplete, carrying the other days' articles.
         """
         flow = _flows.search(
             query,

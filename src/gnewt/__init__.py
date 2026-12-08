@@ -1,7 +1,7 @@
 """Google News search with real article URLs, no browser, no proxy, no API key"""
 
 from ._client import AsyncClient, Client, decode, decode_all, headlines, search
-from ._errors import GnewtError, RateLimited
+from ._errors import GnewtError, Incomplete, RateLimited
 from ._models import Article, Decoded, Method
 from ._query import Topic
 
@@ -13,6 +13,7 @@ __all__ = [
     "Client",
     "Decoded",
     "GnewtError",
+    "Incomplete",
     "Method",
     "RateLimited",
     "Topic",

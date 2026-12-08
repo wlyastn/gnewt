@@ -55,6 +55,8 @@ class Google:
     """ceid of each lookup call received"""
     throttle: int = 0
     """Requests to answer with 429 before behaving"""
+    down: set[str] = field(default_factory=set)
+    """Full q parameters answered with 503 every time"""
     hits: Counter[str] = field(default_factory=Counter)
 
     def transport(self) -> httpx.MockTransport:
@@ -72,6 +74,8 @@ class Google:
             moved = request.url.copy_merge_params({"hl": canonical, "ceid": ceid})
             return httpx.Response(302, headers={"Location": str(moved)})
         if path == "/rss/search":
+            if request.url.params["q"] in self.down:
+                return httpx.Response(503)
             return httpx.Response(200, content=self.feeds.get(request.url.params["q"], rss()))
         if path.startswith("/rss/articles/"):
             token = path.rsplit("/", 1)[1]

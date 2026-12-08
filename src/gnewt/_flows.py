@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Generator, MutableMapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import TypeVar
 
 import httpx
 
 from . import _google, _token
 from ._clean import canonical
+from ._errors import GnewtError, Incomplete
 from ._feed import Entry
 from ._models import Article, Decoded, Method
 from ._query import DateLike, Edition, Window
@@ -44,8 +45,15 @@ def search(
     decode: bool,
 ) -> Flow[list[Article]]:
     window = Window.of(when, after, before, exhaustive=exhaustive)
-    entries = yield from _collect(query, edition, window, exhaustive)
-    return (yield from _articles(entries, edition, cache, decode))
+    if not exhaustive:
+        [response] = yield [_google.search_request(query, edition, window)]
+        return (yield from _articles(_google.entries(response), edition, cache, decode))
+    entries, failed = yield from _days(query, edition, window)
+    articles = yield from _articles(entries, edition, cache, decode)
+    if failed:
+        # the days that worked are decoded and handed back, not thrown away
+        raise Incomplete(articles, list(failed)) from next(iter(failed.values()))
+    return articles
 
 
 def headlines(
@@ -114,23 +122,30 @@ def _lookup(tokens: list[str], edition: Edition, cache: Cache) -> Flow[None]:
                 cache[token] = (canonical(urls[number]), Method.LOOKUP)
 
 
-def _collect(query: str, edition: Edition, window: Window, exhaustive: bool) -> Flow[list[Entry]]:
-    """Feed entries for a window
+def _days(
+    query: str, edition: Edition, window: Window
+) -> Flow[tuple[list[Entry], dict[date, GnewtError]]]:
+    """Feed entries of each day in a window, and the error of each day that failed
 
     Spans longer than a day return a sample that thins as span widens, well
-    before the feed fills. Exhaustive searches ask for each day separately.
+    before the feed fills, so each day gets its own search.
     """
-    windows = window.days() if exhaustive else [window]
-    responses = yield [_google.search_request(query, edition, day) for day in windows]
+    days = window.dates()
+    responses = yield [_google.search_request(query, edition, Window.day(day)) for day in days]
     entries: dict[str, Entry] = {}
-    for day, response in zip(windows, responses, strict=True):
-        listed = _google.entries(response)
-        if exhaustive and len(listed) >= _google.FEED_CAP:
+    failed: dict[date, GnewtError] = {}
+    for day, response in zip(days, responses, strict=True):
+        try:
+            listed = _google.entries(response)
+        except GnewtError as error:
+            failed[day] = error
+            continue
+        if len(listed) >= _google.FEED_CAP:
             log.warning(
                 "%s hit the %d result cap, some articles are missing", day, _google.FEED_CAP
             )
         entries.update((entry.link, entry) for entry in listed)
-    return list(entries.values())
+    return list(entries.values()), failed
 
 
 def _articles(

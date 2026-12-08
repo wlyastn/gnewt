@@ -67,12 +67,13 @@ def test_edition_params() -> None:
 def test_window_operators_and_days() -> None:
     window = Window.of(None, "2026-11-01", date(2026, 11, 4), exhaustive=True)
     assert window.operators == "after:2026-11-01 before:2026-11-04"
-    assert [str(day) for day in window.days()] == [
+    assert [str(Window.day(day)) for day in window.dates()] == [
         "after:2026-11-01 before:2026-11-02",
         "after:2026-11-02 before:2026-11-03",
         "after:2026-11-03 before:2026-11-04",
     ]
-    assert Window.of("7d", None, None, exhaustive=False).days() == [Window(when="7d")]
+    with pytest.raises(ValueError):
+        Window.of("7d", None, None, exhaustive=False).dates()
 
 
 @pytest.mark.parametrize(

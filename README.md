@@ -54,6 +54,19 @@ gnewt.search("copd", after="2026-01-01", before="2026-07-01", exhaustive=True)
 Google reads `after` and `before` as Pacific days, `before` exclusive. If a single day
 still hits 100, that day is capped too and gnewt logs a warning.
 
+A day that fails through every retry doesn't cost you the rest. gnewt decodes what the
+other days found, then raises `Incomplete` with those articles and the days to search
+again:
+
+```python
+try:
+    articles = news.search("copd", after="2026-01-01", exhaustive=True)
+except gnewt.Incomplete as error:
+    articles, missing = error.articles, error.missing
+```
+
+The CLI writes what it found and exits 1, with the missing days on stderr.
+
 ## Client
 
 Module functions open a new client per call. For more than one call, hold a client: it
@@ -135,7 +148,8 @@ doesn't.
 
 Google rate limits by IP. At the default 1s interval, a ten-day exhaustive search (141
 articles, 158s) never got throttled. Go lower and you risk 429s. gnewt retries those with
-backoff and raises `RateLimited` if they don't clear.
+backoff and raises `RateLimited` if they don't clear, or `Incomplete` in an exhaustive
+search.
 
 ## Development
 
