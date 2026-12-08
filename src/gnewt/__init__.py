@@ -1,4 +1,4 @@
-"""Google News search with real article URLs, no browser, no proxy, no API key"""
+"""Google News search with real article URLs, no browser or API key needed"""
 
 from ._client import AsyncClient, Client, decode, decode_all, headlines, search
 from ._errors import GnewtError, Incomplete, RateLimited
