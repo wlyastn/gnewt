@@ -160,5 +160,7 @@ uv run ruff check . && uv run mypy
 ```
 
 Tests use a fake Google that serves the real wire formats, with no network.
+`uv run pytest live` runs a few checks against the real Google News, about 15 requests.
+CI runs them nightly and opens an issue when one fails.
 
 MIT
