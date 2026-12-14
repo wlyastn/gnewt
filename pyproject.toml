@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "gnewt"
 dynamic = ["version"]
-description = "Google News search with real article URLs. No browser, no proxy, no API key."
+description = "Google News article search and collection"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

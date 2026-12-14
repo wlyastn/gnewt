@@ -1,6 +1,6 @@
 # gnewt
 
-Google News search with real article URLs. No browser or API key needed, proxies optional.
+Google News article search and collection.
 
 ```
 pip install gnewt

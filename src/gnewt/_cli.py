@@ -66,7 +66,7 @@ def _run(client: Client, args: argparse.Namespace) -> Sequence[Article | Decoded
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="gnewt", description="Google News with real article URLs."
+        prog="gnewt", description="Google News article search and collection."
     )
     parser.add_argument("--format", choices=("jsonl", "csv"), default="jsonl")
     parser.add_argument("--interval", type=float, default=1.0, help="seconds between requests")
