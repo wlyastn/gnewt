@@ -1,6 +1,13 @@
+<img src="docs/no-gnews.jpg" alt="No gnews is good gnews" width="150" align="right">
+
 # gnewt
 
 Google News article search and collection.
+
+Google News is the best place to discover news, but its search syntax is fiddly and its
+links are encoded. Most collection packages hand back those encoded links, or need a
+headless browser or a paid API to decode them. gnewt gets the real URLs with plain HTTP
+requests.
 
 ```
 pip install gnewt
@@ -13,22 +20,20 @@ for article in gnewt.search("bronchiectasis", when="7d"):
     print(article.published, article.publisher, article.url)
 ```
 
+```
+2026-12-18 04:32:58+00:00 Bioengineer.org https://bioengineer.org/two-bronchiectasis-cases-document-rare-actinomyces-and-nocardia-co-isolation/
+2026-12-17 15:02:15+00:00 Bioengineer.org https://bioengineer.org/review-finds-possible-benefits-from-herbal-add-ons-in-stable-bronchiectasis/
+...
+```
+
 Each article records how gnewt got its URL. `resolved` is False when it fell back to the
 Google link.
 
 ```python
-article.url  # https://www.reuters.com/...
+article.url  # https://bioengineer.org/two-bronchiectasis-cases-...
 article.method  # Method.LOOKUP
 article.resolved  # True
 ```
-
-| method    | meaning                                         |
-|-----------|-------------------------------------------------|
-| `base64`  | read straight from an older token, no request   |
-| `lookup`  | resolved by Google from a newer, opaque token   |
-| `direct`  | wasn't a Google link to begin with              |
-| `failed`  | not found, `url` is the Google link             |
-| `skipped` | decoding was off, `url` is the Google link      |
 
 ## Decoding links you already have
 
@@ -41,11 +46,10 @@ gnewt.decode_all(links)  # shares lookups across the batch
 
 ## Past 100 results
 
-Google caps a search at 100 articles, and for spans longer than a day it returns a sample
-that thins out as the span widens. Searching one topic over a month gave 54 articles in a
-single search and 255 week by week.
-
-`exhaustive=True` searches each day separately and merges the results. One request per day.
+Google caps a search at 100 articles. For spans longer than a day it also samples,
+returning less as the span widens. A month searched in one go can miss most of what the
+same month searched day by day finds. If you need everything, use `exhaustive=True`. It
+searches each day separately and merges the results, one request per day.
 
 ```python
 gnewt.search("copd", after="2026-01-01", before="2026-07-01", exhaustive=True)
@@ -54,9 +58,8 @@ gnewt.search("copd", after="2026-01-01", before="2026-07-01", exhaustive=True)
 Google reads `after` and `before` as Pacific days, `before` exclusive. If a single day
 still hits 100, that day is capped too and gnewt logs a warning.
 
-A day that fails through every retry doesn't cost you the rest. gnewt decodes what the
-other days found, then raises `Incomplete` with those articles and the days to search
-again:
+If a day still fails after every retry, gnewt decodes what the other days found, then
+raises `Incomplete` with those articles and the days to search again:
 
 ```python
 try:
@@ -140,16 +143,26 @@ default pace of one request a second, 35 articles decode in about 37 seconds.
 Each signature only works for its own token, so gnewt can't share the GET between
 articles. With a cache, gnewt skips tokens it has already decoded.
 
-## Caveats
+`article.method` says which path a URL took:
 
-Google doesn't document `batchexecute` and can change it any time. If it does, results
-come back `failed` rather than wrong. Upgrading gnewt should fix it, open an issue if it
-doesn't.
+| method | meaning |
+|---|---|
+| `base64` | read from an older token, no request |
+| `lookup` | resolved by Google from a newer, opaque token |
+| `direct` | wasn't a Google link to begin with |
+| `failed` | not found, `url` is the Google link |
+| `skipped` | decoding was off, `url` is the Google link |
 
-Google rate limits by IP. At the default 1s interval, a ten-day exhaustive search (141
-articles, 158s) never got throttled. Go lower and you risk 429s. gnewt retries those with
-backoff and raises `RateLimited` if they don't clear, or `Incomplete` in an exhaustive
-search.
+## Limits
+
+Google doesn't document `batchexecute` and can change it any time. If it does, articles
+come back `failed`, with the Google link as `url`. Upgrading gnewt should fix it, open an
+issue if it doesn't.
+
+Google rate limits by IP. The default of one request a second holds up for multi-day
+exhaustive searches; set `interval` lower and you'll hit 429s sooner. gnewt retries those
+with backoff and raises `RateLimited` if they don't clear, or `Incomplete` in an
+exhaustive search.
 
 ## Development
 
