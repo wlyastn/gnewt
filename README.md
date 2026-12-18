@@ -1,4 +1,4 @@
-<img src="docs/no-gnews.jpg" alt="No gnews is good gnews" width="150" align="right">
+<p align="center"><img src="docs/no-gnews.jpg" alt="No gnews is good gnews" width="150"></p>
 
 # gnewt
 
